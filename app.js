@@ -72,9 +72,13 @@ document.getElementById('v')?.addEventListener?.('scroll',()=>{if(!tk){tk=1;requ
 const DEMO={S0001:['王小明','','櫃檯'],S0002:['陳美玲','','期刊'],S0003:['林志豪','','期刊'],S0004:['張雅婷','','SSS'],S0005:['李佳穎','','櫃檯'],S0006:['黃冠宇','','期刊']};
 const LG0=()=>({id:'',name:'',res:'',nick:'',group:'',admin:false,hasPin:false,pin:'',pin2:'',busy:false,msg:'',step:1,note:''});
 let lg=LG0();
+function demoSched(){const td=todayS(),sl=[{k:0,name:'上午班',type:'平日',s:'10:00',e:'12:00',color:'#ec6a9c'},{k:6,name:'傍晚班',type:'平日',s:'17:00',e:'19:00',color:'#4a90e2'},{k:7,name:'晚班',type:'平日',s:'19:00',e:'21:00',color:'#8a8f9c'}],P=[['S0001','王小明','櫃檯'],['S0002','陳美玲','期刊'],['S0003','林志豪','期刊'],['S0005','李佳穎','櫃檯']],sh=[];
+ for(let i=-10;i<45;i++){const d=addD(td,i),w=pd(d).getDay();if(w==0||w==6)continue;[[0,'10:00','12:00',[P[(i+40)%4]]],[6,'17:00','19:00',[P[(i+41)%4],P[(i+42)%4]]],[7,'19:00','21:00',[P[(i+43)%4],P[(i+40)%4],P[(i+41)%4]]]].forEach(x=>x[3].forEach(p=>sh.push({d,k:x[0],p:0,s:x[1],e:x[2],n:p[1],i:p[0],g:p[2],x:0,dr:0})))}
+ return{ok:true,shifts:sh,closures:[],raw:[],periods:[{name:'示範期間',type:'上學期',start:addD(td,-10),end:addD(td,45),status:'已發布',slots:sl}],today:td}}
 function demoAdm(b){const ms=semMons(),c=curM();
  if(b.op=='overview')return{ok:true,months:ms,now:Date.now(),duty:[{id:'S0001',name:'王小明',group:'櫃檯',start:Date.now()-5*36e5,seen:Date.now()}],people:[['S0001','王小明','櫃檯',20,12,true],['S0002','陳美玲','期刊',20,21,false],['S0003','林志豪','期刊',16,6,false],['S0004','張雅婷','SSS',10,10,false]].map(x=>({id:x[0],name:x[1],group:x[2],nick:'',admin:x[2]=='SSS',hasPin:true,carry:0,declared:{[c]:x[3]},actual:{[c]:x[4]},on:x[5]}))};
  if(b.op=='person')return{ok:true,id:b.target,name:'示範人員',group:'櫃檯',nick:'',hasPin:true,months:ms,carry:0,declared:{[c]:20},logs:[{row:2,date:c+'-05',start:'09:00',end:'12:00',hours:3}]};
+ if(b.op=='attend')return{ok:true,from:todayS(),to:todayS(),tol:10,rows:[],counts:{shifts:0,ok:0,late:0,early:0,absent:0,extra:0}};
  if(b.op=='ann_list')return{ok:true,items:[],presets:['⚠️請盡快填寫出勤表']};
  if(b.op=='task_list')return{ok:true,items:[]};
  return{ok:true}}
@@ -82,6 +86,11 @@ function demoCall(b){const a=b.action;
  if(a=='login'||a=='register'||a=='me'){const d=DEMO[String(b.id||'').toUpperCase()];return d?{ok:true,found:true,saved:true,name:d[0],nick:b.nick||(S.user&&S.user.nick)||'',group:d[2],admin:d[2]=='SSS'}:{ok:false,err:'nouser'}}
  if(a=='pull')return{ok:true,found:true,logs:[],hasRow:false,months:[]};
  if(a=='config')return{ok:true,ann:[],rules:[],tasks:[]};
+ if(a=='sched')return demoSched();
+ if(a=='req_list')return{ok:true,items:[],todo:0,today:todayS()};
+ if(a=='req_new')return{ok:true,id:'DEMO',st:'待核准'};
+ if(a=='ics')return{ok:true,text:'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR'};
+ if(a=='cal_url')return{ok:true,url:'https://example.com/demo.ics'};
  if(a=='adm')return demoAdm(b);
  return{ok:true,saved:true}}
 // 公開查詢（只有 lookup，不含 PIN）
@@ -133,7 +142,7 @@ async function doRegister(){const nick=(lg.nick||'').trim().replace(/^[=+\-@\s]+
 function finishLogin(j,pin,nick){const uid=lg.id.trim().toUpperCase();
  if(S.uid&&S.uid!==uid){S.carry=0;S.declared={};S.logs=[];S.todos=[];S.active=null;S.presOn=false}
  S.uid=uid;S.synced=false;S.dirty=false;S.base=null;S.user={id:uid,name:j.name||lg.name,nick:j.nick||nick||'',group:j.group||lg.group,admin:!!j.admin,pin};
- TASKS=[];RULES=[];ADM=ADM0();cfgSave();persist();lg=LG0();go('home');if(!S.user.admin){syncNow();loadCfg()}}
+ TASKS=[];RULES=[];ADM=ADM0();cfgSave();persist();lg=LG0();go('home');if(!S.user.admin){syncNow();loadCfg();schLoad(true)}}
 // ===== 雲端同步（Google 試算表 ⇄ App）=====
 // 原則：只傳「上次同步之後有變動的項目」，所以你在試算表改的其他資料不會被覆蓋。
 const lk=l=>[l.date,l.start||'',l.end||'',String(+l.hours)].join('|');
@@ -183,26 +192,26 @@ function syncLine(){if(!API)return'雲端同步：示範模式（未連接）';r
 addEventListener('online',()=>syncNow());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncNow()});
 setInterval(()=>{if(!document.hidden){syncNow();if(isAdm()&&tab=='home')admLoad('home')}},60000);
-const IC={set:'M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z',dev:'M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z',home:'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z',inp:'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',st:'M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z',ann:'M18 11v2h4v-2h-4zm-2 6.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61zM20.4 5.6c-.4-.53-.8-1.07-1.2-1.6-.99.74-2.24 1.68-3.2 2.4.4.53.8 1.07 1.2 1.6.96-.72 2.21-1.65 3.2-2.4zM4 9c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h1v4h2v-4h1l5 3V6L8 9H4zm11.5 3c0-1.33-.58-2.53-1.5-3.35v6.69c.92-.81 1.5-2.01 1.5-3.34z',ppl:'M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z',task:'M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z'};
-const NAVS={u:[['settings','設定','set'],['dev','開發中','dev'],['home','首頁','home'],['input','輸入','inp'],['stats','統計','st']],a:[['settings','設定','set'],['ann','公告','ann'],['home','總覽','home'],['staff','人員','ppl'],['tasks','任務','task']]};
+const IC={cal:'M19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11zM7 10h5v5H7z',set:'M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z',dev:'M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z',home:'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z',inp:'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',st:'M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z',ann:'M18 11v2h4v-2h-4zm-2 6.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61zM20.4 5.6c-.4-.53-.8-1.07-1.2-1.6-.99.74-2.24 1.68-3.2 2.4.4.53.8 1.07 1.2 1.6.96-.72 2.21-1.65 3.2-2.4zM4 9c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h1v4h2v-4h1l5 3V6L8 9H4zm11.5 3c0-1.33-.58-2.53-1.5-3.35v6.69c.92-.81 1.5-2.01 1.5-3.34z',ppl:'M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z',task:'M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z'};
+const NAVS={u:[['settings','設定','set'],['sched','班表','cal'],['home','首頁','home'],['input','輸入','inp'],['stats','統計','st']],a:[['settings','設定','set'],['ann','公告','ann'],['home','總覽','home'],['sched','班表','cal'],['staff','人員','ppl']]};
 let navRole=null;
 function buildNav(){const r=isAdm()?'a':'u';if(!NAVS[r].some(x=>x[0]==tab))tab='home';if(navRole===r)return;navRole=r;const n=document.querySelector('nav');n.querySelectorAll('button').forEach(b=>b.remove());NAVS[r].forEach(x=>n.insertAdjacentHTML('beforeend',`<button data-t="${x[0]}"><svg viewBox="0 0 24 24"><path d="${IC[x[2]]}"/></svg><span>${x[1]}</span></button>`))}
-function go(t){tab=t;mode=null;editId=null;edKeep=null;edDraft=null;anim=true;expo=false;imp=null;impMsg='';render();if(isAdm())admLoad(t)}
+function go(t){tab=t;mode=null;editId=null;edKeep=null;edDraft=null;anim=true;expo=false;imp=null;impMsg='';render();if(isAdm())admLoad(t);else if(t=='sched')schLoad(false)}
 function render(){
  if(typeof loginGate=='function'&&loginGate())return;
- buildNav();document.querySelectorAll('nav button').forEach(b=>{b.className=b.dataset.t==tab?'on':'';b.onclick=()=>{if(b.dataset.t=='staff'){ADM.sel=null;ADM.ed=null}go(b.dataset.t)}});
- {const T0=(isAdm()?{home:'Overview',staff:'Staff',ann:'Announcements',tasks:'Tasks',settings:'Settings'}:{home:'Work Hours',input:'Manual Input',stats:'Statistics',settings:'Settings',dev:'In Development'})[tab];document.getElementById('h').innerHTML=esc(T0)+(tab=='home'&&S.user?'<span class="nick">'+esc(S.user.nick||S.user.name)+'</span>':'')}const v=document.getElementById('v');const pg=anim;v.className=(pg?'pg':'');anim=false;v.innerHTML=(isAdm()?{home:admHome,staff:admStaff,ann:admAnn,tasks:admTasks,settings:admSettings}:{home,input,stats,settings,dev})[tab]();tick();pillMove();fx(pg)}
+ buildNav();document.querySelectorAll('nav button').forEach(b=>{b.className=(b.dataset.t==tab?'on':'')+(b.dataset.t=='sched'&&REQ.todo>0?' dot':'');b.onclick=()=>{if(b.dataset.t=='staff'){ADM.sel=null;ADM.ed=null}go(b.dataset.t)}});
+ {const T0=(isAdm()?{home:'Overview',staff:'Staff',ann:'Announcements',sched:'Schedule',settings:'Settings'}:{home:'Work Hours',input:'Manual Input',stats:'Statistics',settings:'Settings',sched:'Schedule'})[tab];document.getElementById('h').innerHTML=esc(T0)+(tab=='home'&&S.user?'<span class="nick">'+esc(S.user.nick||S.user.name)+'</span>':'')}const v=document.getElementById('v');const pg=anim;v.className=(pg?'pg':'');anim=false;v.innerHTML=(isAdm()?{home:admHome,staff:admStaff,ann:admAnn,sched:schView,settings:admSettings}:{home,input,stats,settings,sched:schView})[tab]();tick();pillMove();fx(pg)}
 function tick(){sync();{const ms=S.active?Date.now()-S.active.start:0,mm=Math.max(0,Math.floor(ms/6e4)),w=document.getElementById('wk'),w2=document.getElementById('wk2');if(S.active&&w)w.textContent='已 '+Math.floor(mm/60)+' 小時 '+(mm%60)+' 分 · 目前結算 '+f(calc(ms))+' hr';if(S.active&&w2)w2.textContent='本次結算：'+f(calc(ms))+' hr（已打卡 '+Math.floor(mm/60)+' 小時 '+(mm%60)+' 分）'}const e=document.getElementById('clk');if(e){const d=new Date();e.innerHTML=`<div class="big">${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}</div><div class="sm">${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日 週${'日一二三四五六'[d.getDay()]}</div>`}}
 setInterval(tick,1000);
 function home(){
- let h='<div class="c" id="clk"></div>',a=S.active;
+ let h='<div class="c" id="clk"></div>'+nextCard()+reqCard(),a=S.active;
  if(!a){h+=done?`<div class="c pri" style="cursor:default">下班囉</div>`:`<button class="pri" onclick="inn()">上班</button>`;
   if(done){const td=ld(Date.now()),L=S.logs.filter(l=>l.date==td);
    h+=`<div class="c"><div class="t">打卡時間紀錄</div>${L.map(l=>`<div class="li"><span>${FD(l.date)}${l.start?` <span class="sm">${rng(l)}</span>`:''}</span><b>${f(l.hours)} hr</b></div>`).join('')||'<p class="sm">今天尚無紀錄</p>'}</div><p class="sm" style="text-align:center;margin:0">6 秒後自動回到首頁</p><button class="lb" onclick="done=false;render()">回到首頁</button>`}
   else{h+=annCard()+taskCard()}}
  else{h+=confirm?`<div class="c"><div class="t">下班？</div><div class="sm" id="wk2" style="margin:-2px 0 10px"></div><div class="row"><button class="bad" onclick="out()">確定下班</button><button class="gh" onclick="confirm=false;render()">取消</button></div></div>`
   :`<button class="pri" style="background:var(--s1);color:var(--ok);border-color:var(--ok)" onclick="confirm=true;render()">● 上班中 · ${hm(a.start)} 起<span id="wk" style="display:block;font-size:13px;font-weight:500;color:var(--mu);margin-top:3px"></span></button>`;
-  h+=(Date.now()-a.start>12*36e5?fgtCard():'')+`<div class="c"><div class="t">待辦事項</div>${TASKS.length?taskRows()+'<hr class="sep">':''}${S.todos.map((t,i)=>`<div class="li"><span style="${t.d?'text-decoration:line-through;opacity:.6':''}" data-act="tdt" data-id="${i}">${t.d?'☑':'☐'} ${esc(t.t)}</span><button class="x gh" data-act="tdx" data-id="${i}">✕</button></div>`).join('')}
+  h+=todayHint()+(Date.now()-a.start>12*36e5?fgtCard():'')+`<div class="c"><div class="t">待辦事項</div>${TASKS.length?taskRows()+'<hr class="sep">':''}${S.todos.map((t,i)=>`<div class="li"><span style="${t.d?'text-decoration:line-through;opacity:.6':''}" data-act="tdt" data-id="${i}">${t.d?'☑':'☐'} ${esc(t.t)}</span><button class="x gh" data-act="tdx" data-id="${i}">✕</button></div>`).join('')}
    <div class="row" style="margin-top:8px"><input id="td" placeholder="新增待辦…" style="margin:0;flex:3"><button style="flex:1" onclick="addT()">＋</button></div></div>`+annCard()}
  return h}
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -220,8 +229,8 @@ async function loadCfg(){if(!API)return;
    if(JSON.stringify([a,rl,tk])===JSON.stringify([ANN,RULES,TASKS]))return;
    ANN=a;RULES=rl;TASKS=tk;annOpen={};cfgSave();if(tab=='home'&&S.user&&!busyEl())render();return}
   }catch(e){}}
-document.addEventListener?.('visibilitychange',()=>{if(!document.hidden)loadCfg()});
-setInterval(()=>{if(!document.hidden)loadCfg()},300000);
+document.addEventListener?.('visibilitychange',()=>{if(!document.hidden){loadCfg();if(S.user&&!S.user.admin)schLoad(false)}});
+setInterval(()=>{if(!document.hidden){loadCfg();if(S.user&&!S.user.admin)schLoad(true)}},300000);
 function annTog(i){annOpen[i]=!annOpen[i];render()}
 function annHTML(){return ANN.length?ANN.map((x,i)=>`<div class="an${x.note?' hn':''}"${x.note?` onclick="annTog(${i})"`:''}><div class="ar"><span>${x.pin?'📌 ':''}${esc(x.t)}</span>${x.note?`<span class="ch">${annOpen[i]?'▾':'▸'}</span>`:''}</div>${x.note&&annOpen[i]?`<div class="nt">${esc(x.note)}</div>`:''}</div>`).join(''):'<p class="sm" style="text-align:center;margin:8px 0">目前沒有公告</p>'}
 const annCard=()=>`<div class="c ann" style="text-align:left"><div class="t" style="text-align:center">公告欄</div>${annHTML()}</div>`;
@@ -229,7 +238,8 @@ const taskRows=()=>TASKS.map(t=>`<div class="li"><span>🔸 ${esc(t)}</span></di
 const taskCard=()=>TASKS.length?`<div class="c ann" style="text-align:left"><div class="t" style="text-align:center">指派任務</div>${taskRows()}</div>`:'';
 // 待辦推送：依組別規則（星期＋時段，含開始、不含結束）決定現在該有哪些待辦
 const EARLY=14;   // 打卡寬限（分鐘）：時段開始前 14 分鐘起就算該時段，例如 19:00-21:00 → 18:46～20:45 打卡都會收到
-const nowHits=(early)=>{const n=new Date(),m=n.getHours()*60+n.getMinutes()+(early?EARLY:0),d=n.getDay(),h=[];RULES.forEach((r,i)=>{if(r.d.includes(d)&&m>=r.s&&m<r.e)h.push(i)});return h};
+const tmin=t=>{const a=String(t).split(':');return (+a[0])*60+(+a[1]||0)};
+const nowHits=(early)=>{const n=new Date(),m=n.getHours()*60+n.getMinutes()+(early?EARLY:0),d=n.getDay(),h=[];RULES.forEach((r,i)=>{if(!r.d.includes(d))return;if(r.sl){if(myToday().some(s=>{const sl=slotOf(s.p,s.k);return sl&&sl.name===r.sl&&m>=tmin(s.s)&&m<tmin(s.e)}))h.push(i)}else if(m>=r.s&&m<r.e)h.push(i)});return h};
 const ruleItems=h=>{const o=[];h.forEach(i=>RULES[i].items.forEach(t=>{if(!o.includes(t))o.push(t)}));return o};
 function inn(){if(!guard())return;const h=nowHits(true);S.todos=ruleItems(h).map(t=>({t,d:false}));S.lastP=nowHits().join(',');S.active={start:Date.now()};confirm=false;done=false;save();render();pushSoon()}
 function sync(){if(!S.active)return;const h=nowHits(),k=h.join(',');if(k===S.lastP)return;S.lastP=k;let add=0;ruleItems(h).forEach(t=>{if(!S.todos.some(x=>x.t===t)){S.todos.push({t,d:false});add++}});save();if(add&&tab=='home'&&!busyEl())render()}
@@ -321,10 +331,10 @@ const ADM0=()=>({ov:null,p:null,ann:null,tk:null,grp:'',q:'',sel:null,ed:null,pm
 let ADM=ADM0();
 async function admCall(op,x){const j=await call({action:'adm',op,...(x||{})});if(!j||!j.ok)throw new Error(!j?'無法連線':(j.err||'失敗'));return j}
 async function admLoad(t){t=t||tab;if(!isAdm())return;
- try{if(t=='home'||t=='staff'||t=='tasks'){ADM.ov=await admCall('overview')}
+ try{if(t=='home'||t=='staff'){ADM.ov=await admCall('overview');if(t=='home'){const rq=await call({action:'req_list'});if(rq&&rq.ok){REQ.items=rq.items;REQ.todo=rq.todo}}}
   if(t=='staff'&&ADM.sel)ADM.p=await admCall('person',{target:ADM.sel});
-  if(t=='ann')ADM.ann=await admCall('ann_list');
-  if(t=='tasks')ADM.tk=await admCall('task_list');
+  if(t=='ann'){const r=await Promise.all([admCall('ann_list'),admCall('task_list'),admCall('overview')]);ADM.ann=r[0];ADM.tk=r[1];ADM.ov=r[2]}
+  if(t=='sched'){if(!ADM.ov)ADM.ov=await admCall('overview');await schLoad(true)}
   ADM.err=''}catch(e){ADM.err=e.message}
  if(isAdm()&&tab==t&&!busyEl())render()}
 async function admRun(op,x,after){if(!guard())return;try{await admCall(op,x);if(after)after();await admLoad()}catch(e){alert('操作失敗：'+e.message)}}
@@ -340,7 +350,7 @@ function admHome(){const o=ADM.ov;if(!o)return admLoading();const c=curM(),all=o
  const duty=o.duty.map(x=>{const ms=Date.now()-x.start;return `<div class="li"><span>${esc(x.name)} ${gtag(x.group)}</span><span class="sm">${hm(x.start)} 起 · ${hrmin(ms)}${ms>12*36e5?' <span class="tag w">超過12小時</span>':''}</span></div>`}).join('')||'<p class="sm" style="margin:6px 0;text-align:center">目前沒有人在上班</p>';
  const rows=list.map(p=>{const t=ptot(p),d=p.declared[c],a=p.actual[c]||0;
   return `<div class="pr" data-act="pick" data-id="${esc(p.id)}"><div class="h"><span><b>${esc(p.name)}</b>${gtag(p.group)}${p.on?'<span class="tag on">上班中</span>':''}</span><span class="sm">本月 ${f(a)} / ${d==null?'—':f(d)} hr</span></div>${pbar(a,d||0)}<div class="sm" style="margin-top:6px">本學期 ${f(t.a)} / ${f(t.d)} hr${t.d>0?'（'+Math.round(t.a/t.d*100)+'%）':''}</div>${pbar(t.a,t.d)}</div>`}).join('')||'<p class="sm">沒有人員</p>';
- return `<div class="c"><div class="row" style="gap:0;text-align:center"><div style="flex:1"><div class="big" style="font-size:30px">${all.length}</div><div class="sm">全館人數</div></div><div style="flex:1"><div class="big" style="font-size:30px">${o.duty.length}</div><div class="sm">上班中</div></div><div style="flex:1"><div class="big" style="font-size:30px">${ok}</div><div class="sm">學期達標</div></div></div></div>
+ return reqCard()+`<div class="c"><div class="row" style="gap:0;text-align:center"><div style="flex:1"><div class="big" style="font-size:30px">${all.length}</div><div class="sm">全館人數</div></div><div style="flex:1"><div class="big" style="font-size:30px">${o.duty.length}</div><div class="sm">上班中</div></div><div style="flex:1"><div class="big" style="font-size:30px">${ok}</div><div class="sm">學期達標</div></div></div></div>
  <div class="c" style="text-align:left"><div class="t">目前上班中</div>${duty}</div>
  <div class="c" style="text-align:left"><div class="t">加保 vs 已完成（${ML(c)}）</div><div class="chips" style="margin:6px 0 10px">${['','櫃檯','期刊','SSS'].map(g=>`<button class="chip ${ADM.grp==g?'on':''}" data-act="grp" data-id="${g}">${g||'全部'}</button>`).join('')}</div>${rows}<button class="gh" style="margin-top:10px" onclick="admLoad('home')">重新整理</button></div>`}
 
@@ -380,7 +390,8 @@ function admSaveLog(){const g=i=>document.getElementById(i).value,e=ADM.ed,date=
 function admSaveDecl(){const g=i=>document.getElementById(i).value.trim(),dec={};ADM.p.months.forEach((m,i)=>{const v=g('dm'+i);dec[m]=v===''?null:parseFloat(v)});const carry=g('dcar')===''?0:parseFloat(g('dcar'));
  if(isNaN(carry)||Object.values(dec).some(v=>v!==null&&isNaN(v)))return alert('請輸入數字');admRun('decl_set',{target:ADM.sel,dec,carry})}
 
-function admAnn(){const a=ADM.ann;if(!a)return admLoading();
+function admAnn(){if(!ADM.at)ADM.at='ann';const seg=`<div class="c" style="padding:10px 12px"><div class="chips">${[['ann','公告'],['tk','任務']].map(x=>`<button class="chip ${ADM.at==x[0]?'on':''}" data-act="aat" data-id="${x[0]}">${x[1]}</button>`).join('')}</div></div>`;return seg+(ADM.at=='tk'?admTasks():admAnnBody())}
+function admAnnBody(){const a=ADM.ann;if(!a)return admLoading();
  const rows=a.items.map(x=>`<div class="pr" style="cursor:default"><div>${x.pin?'📌 ':''}${esc(x.t)}</div>${x.note?`<div class="sm">備註：${esc(x.note)}</div>`:''}<div class="sm" style="margin-top:6px;display:flex;justify-content:space-between;align-items:center;gap:6px"><span>${esc(x.status||'')}${x.start?' · '+esc(x.start)+' 起':''}${x.end?' · 至 '+esc(x.end):''}</span><span style="white-space:nowrap"><button class="mini gh" data-act="annT" data-id="${x.row}" data-on="${x.on?1:0}">${x.on?'停用':'啟用'}</button><button class="mini gh" data-act="annD" data-id="${x.row}">刪除</button></span></div></div>`).join('')||'<p class="sm">目前沒有公告</p>';
  return `<div class="c" style="text-align:left"><div class="t">公告列表</div>${rows}</div>
  <div class="c" style="text-align:left"><div class="t">新增公告</div>${a.presets&&a.presets.length?`<select onchange="if(this.value)document.getElementById('at').value=this.value"><option value="">常用公告…</option>${a.presets.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select>`:''}
@@ -398,6 +409,7 @@ function admAddTask(){const g=i=>document.getElementById(i).value.trim();if(!g('
 function admSettings(){return `${themeCard()}<div class="c" style="text-align:left"><b>目前身分</b><div class="sm" style="margin:4px 0 10px">${esc(S.user.name)}（${esc(S.user.id)}）· 暱稱：${esc(S.user.nick||'')}<br>組別：${esc(S.user.group||'—')} · <b style="color:var(--bad)">管理員</b></div><button class="gh" style="margin-bottom:10px" onclick="admLoad('home')">重新整理資料</button><button class="gh" onclick="if(confirm_('確定登出？')){S.user=null;save();render()}">登出</button></div><div class="foot">版本：beta.1<hr>開發者：PoYu</div>`}
 
 Object.assign(ACT,{
+ aat:v=>{ADM.at=v;render()},
  pick:id=>{ADM.sel=id;ADM.p=null;ADM.ed=null;ADM.pm=curM();if(tab!='staff')go('staff');else{render();admLoad('staff')}},
  grp:g=>{ADM.grp=g;render()},
  ped:row=>{ADM.ed=ADM.p.logs.find(l=>String(l.row)===String(row))||null;if(ADM.ed)ADM.pm=ADM.ed.date.slice(0,7);render();document.getElementById('ald')?.scrollIntoView({block:'center'})},
@@ -410,9 +422,151 @@ Object.assign(ACT,{
  tkT:(id,el)=>admRun('task_toggle',{row:+id,on:el.dataset.on!='1'}),
  tkD:id=>{if(confirm_('確定刪除這個任務？'))admRun('task_del',{row:+id})}
 });
+// ===== 班表 =====
+const SK='wh3b-sch';
+let SCH={d:null,ts:0,err:'',loading:false,v:'my',f:null,wk:null,mo:null,sel:null,ed:null};
+try{if(!(S.user&&S.user.admin)){const c=JSON.parse(localStorage.getItem(SK));if(c&&c.d){SCH.d=c.d;SCH.ts=c.ts}}}catch(e){}
+const WDN=['日','一','二','三','四','五','六'];
+const pd=s=>{const a=s.split('-');return new Date(+a[0],+a[1]-1,+a[2])};
+const addD=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ld(d)};
+const todayS=()=>ld(Date.now());
+const wkStart=s=>addD(s,-pd(s).getDay());
+const dlab=d=>(+d.slice(5,7))+'/'+(+d.slice(8,10))+' 週'+WDN[pd(d).getDay()];
+const sT=(a,b)=>a+'–'+b;
+const hh=t=>{const m=/^(\d+):(\d\d)$/.exec(t);return m?(+m[1])+(m[2]=='00'?'':':'+m[2]):t};
+const endMs=s=>{const a=pd(s.d),t=s.e.split(':');a.setHours(+t[0],+t[1],0,0);return a.getTime()};
+const mineS=s=>!!(S.user&&s.i&&s.i===S.user.id);
+let _ix=null,_ixT=-1;
+function ix(){if(_ix&&_ixT===SCH.ts)return _ix;const by={},cl={};
+ (SCH.d.shifts||[]).forEach(s=>{(by[s.d]=by[s.d]||[]).push(s)});
+ Object.values(by).forEach(a=>a.sort((x,y)=>x.s<y.s?-1:x.s>y.s?1:x.k-y.k));
+ (SCH.d.closures||[]).forEach(c=>cl[c.d]=c);_ix={by,cl};_ixT=SCH.ts;return _ix}
+const per=()=>(SCH.d&&SCH.d.periods)||[];
+const pIdx=d=>per().findIndex(p=>d>=p.start&&d<=p.end);
+const slotOf=(pi,k)=>{const p=per()[pi];return(p&&p.slots.find(x=>x.k==k))||null};
+const colS=s=>(slotOf(s.p,s.k)||{}).color||'#8a8f9c';
+const selF=s=>SCH.f=='me'?mineS(s):SCH.f=='all'?true:s.g===SCH.f;
+async function schLoad(force){if(!S.user||SCH.loading)return;if(!force&&SCH.d&&Date.now()-SCH.ts<60000)return;SCH.loading=true;
+ try{const adm=isAdm(),[j,o,rq]=await Promise.all([call({action:'sched',draft:adm}),adm&&!ADM.ov?admCall('overview'):null,call({action:'req_list'})]);if(o)ADM.ov=o;if(rq&&rq.ok){REQ.items=rq.items;REQ.todo=rq.todo}
+  if(j&&j.ok){SCH.d=j;SCH.ts=Date.now();SCH.err='';if(!adm)try{localStorage.setItem(SK,JSON.stringify({d:j,ts:SCH.ts}))}catch(e){}}else if(S.user)SCH.err=(j&&j.err)||'無法連線'}
+ catch(e){SCH.err='無法連線'}
+ SCH.loading=false;if(S.user&&(tab=='sched'||tab=='home')&&!busyEl())render()}
+function nextShift(){if(!SCH.d||!S.user||S.user.admin)return null;const now=Date.now();
+ return (SCH.d.shifts||[]).filter(s=>mineS(s)&&!s.x&&endMs(s)>now).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.s<b.s?-1:1)[0]||null}
+const partners=s=>{const o=(ix().by[s.d]||[]).filter(x=>!mineS(x)&&x.s<s.e&&s.s<x.e).map(x=>x.n);return[...new Set(o)]};
+function nextCard(){const s=nextShift();if(!s)return'';const td=todayS(),lab=s.d==td?'今天':s.d==addD(td,1)?'明天':dlab(s.d),p=partners(s);
+ return `<div class="c" style="text-align:left;cursor:pointer" data-act="gosch"><div class="t">下一班</div><div style="font-size:19px;font-weight:700">${lab} ${s.s}–${s.e}</div>${p.length?`<div class="sm" style="margin-top:4px">同班：${p.map(esc).join('、')}</div>`:''}</div>`}
+
+function schHead(){const adm=isAdm(),bd=REQ.todo>0?' ('+REQ.todo+')':'',vs=adm?[['week','週'],['month','月'],['req','申請'+bd],['att','出勤']]:[['my','我的班'],['week','週'],['month','月'],['req','申請'+bd]],fs=adm?[['all','全部'],['櫃檯','櫃檯'],['期刊','期刊']]:[['me','只看我的'],['all','全部'],['櫃檯','櫃檯'],['期刊','期刊']];
+ if(adm&&SCH.v=='my')SCH.v='week';if(adm&&SCH.f=='me')SCH.f='all';
+ const dr=adm&&SCH.d?SCH.d.periods.filter(p=>p.status!='已發布').map(p=>p.name):[];
+ return `<div class="c" style="padding:10px 12px"><div class="chips">${vs.map(x=>`<button class="chip ${SCH.v==x[0]?'on':''}" data-act="sv" data-id="${x[0]}">${x[1]}</button>`).join('')}</div>
+ ${SCH.v=='week'||SCH.v=='month'?`<div class="chips" style="margin-top:8px">${fs.map(x=>`<button class="chip ${SCH.f==x[0]?'on':''}" data-act="sf" data-id="${x[0]}">${x[1]}</button>`).join('')}</div>`:''}
+ <div class="sm" style="margin-top:8px;display:flex;justify-content:space-between;align-items:center"><span>${SCH.ts?'更新於 '+hm(SCH.ts):''}${dr.length?' · <span class="tag w">草稿：'+esc(dr.join('、'))+'</span>':''}</span><button class="mini gh" onclick="schLoad(true)">${SCH.loading?'更新中…':'重新整理'}</button></div></div>`}
+function schView(){if(SCH.f===null)SCH.f=isAdm()?'all':'me';if(!SCH.wk){SCH.wk=wkStart(todayS());SCH.mo=todayS().slice(0,7);SCH.sel=todayS()}
+ const h=schHead();
+ if(!SCH.d)return h+`<div class="c"><p class="sm" style="margin:0">${SCH.err?'⚠️ '+esc(SCH.err)+'<br><br><button class="gh" onclick="schLoad(true)">重試</button>':'載入中…'}</p></div>`;
+ if(!SCH.d.periods.length&&!isAdm())return h+'<div class="c"><p class="sm" style="margin:0">目前還沒有已發布的班表</p></div>';
+ return h+rqForm()+({my:schMy,week:schWeek,month:schMonth,req:schReq,att:schAtt}[SCH.v]||schWeek)()}
+function dayBlock(d){const I=ix(),adm=isAdm(),c=I.cl[d],g={};
+ (I.by[d]||[]).filter(s=>adm?(SCH.f=='all'||s.g===SCH.f):selF(s)).forEach(s=>{const k=s.k+'|'+s.s+'|'+s.e;(g[k]=g[k]||{k:s.k,s:s.s,e:s.e,a:[]}).a.push(s)});
+ let rows=Object.values(g);
+ const pi=pIdx(d);if(adm&&pi>=0){const dt=[0,6].includes(pd(d).getDay())?'週末':'平日';per()[pi].slots.filter(x=>x.type==dt).forEach(x=>{if(!(I.by[d]||[]).some(s=>s.k==x.k))rows.push({k:x.k,s:x.s,e:x.e,a:[]})})}
+ rows.sort((a,b)=>a.s<b.s?-1:a.s>b.s?1:a.k-b.k);
+ const body=rows.map(r=>{const col=r.a.length?colS(r.a[0]):((slotOf(pi,r.k)||{}).color||'#8a8f9c');
+  if(SCH.ed&&SCH.ed.d==d&&SCH.ed.k==r.k)return schEditor(r,col);
+  return `<div class="sr"><span class="tm" style="--c:${col}">${sT(r.s,r.e)}</span><span class="nm">${r.a.map(s=>`<span class="${mineS(s)?'me':''}${s.x?' stp':''}">${esc(s.n)}</span>`).join('、')||'<span class="sm">（空）</span>'}</span>${adm?`<button class="x gh" data-act="sed" data-id="${d}|${r.k}">✎</button>`:rqBtn(d,r)}</div>`}).join('');
+ return (c?`<div class="cl">${esc(c.k)}${c.t?'：'+esc(c.t):''}${c.stop?' · 停班':''}</div>`:'')+(body||'<p class="sm" style="margin:6px 0">沒有班</p>')}
+function schEditor(r,col){const names=(ADM.ov?ADM.ov.people:[]).map(p=>p.name);
+ return `<div class="sr" style="display:block"><div><span class="tm" style="--c:${col}">${sT(r.s,r.e)}</span></div><input id="sedt" style="margin-top:8px" value="${esc(SCH.ed.text)}" placeholder="姓名，多人用「、」分隔">
+ <div class="chips" style="margin:8px 0">${names.map(n=>`<button class="chip" data-act="sadd" data-id="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+ <div class="sm" style="margin-bottom:8px">例外時間：姓名(10:10) 或 姓名(18:00-21:00)</div><div class="row"><button class="gh" onclick="SCH.ed=null;render()">取消</button><button class="pri" style="font-size:15px;padding:10px" onclick="schSave()">儲存</button></div></div>`}
+function schSave(){if(!SCH.ed)return;const t=document.getElementById('sedt').value.trim(),e=SCH.ed;admRun('sch_set',{date:e.d,k:e.k,text:t},()=>{SCH.ed=null})}
+function schMy(){const td=todayS(),lim=addD(td,56),now=Date.now(),by={};
+ (SCH.d.shifts||[]).filter(s=>mineS(s)&&s.d>=td&&s.d<=lim&&!(s.d==td&&endMs(s)<now)).forEach(s=>{(by[s.d]=by[s.d]||[]).push(s)});
+ const ds=Object.keys(by).sort();
+ const rows=ds.map(d=>{const a=by[d].sort((x,y)=>x.s<y.s?-1:1);
+  return `<div class="pr" style="cursor:default"><div class="h"><span><b>${dlab(d)}</b>${d==td?'<span class="tag on">今天</span>':''}${a[0].x?'<span class="tag w">停班</span>':''}</span></div>${a.map(s=>{const p=partners(s),q=rqFor(s.d,s.k);return `<div class="sr" style="padding:6px 0;align-items:center"><span class="tm ${s.x?'stp':''}" style="--c:${colS(s)}">${s.s}–${s.e}</span><span class="nm sm" style="font-size:13px">${p.length?'同班：'+p.map(esc).join('、'):''}</span><span style="white-space:nowrap">${s.x?'':`<button class="mini gh" data-act="rq" data-id="${s.d}|${s.k}">${q?esc(q.st):'調整'}</button><button class="mini gh" data-act="ical" data-id="${s.d}|${s.k}">📅</button>`}</span></div>`}).join('')}</div>`}).join('');
+ return `<div class="c" style="text-align:left"><div class="t">我的班（未來 8 週）</div>${rows||'<p class="sm" style="margin:6px 0">目前沒有排到班（或班表還沒發布）</p>'}</div>`+calCard()}
+function schWeek(){const a=SCH.wk,td=todayS();
+ let h=`<div class="row" style="align-items:center;gap:8px"><button class="gh" data-act="swk" data-id="-7">‹</button><button class="gh" style="flex:2" data-act="swk" data-id="0">${dlab(a).slice(0,-3)} – ${dlab(addD(a,6)).slice(0,-3)}</button><button class="gh" data-act="swk" data-id="7">›</button></div>`;
+ for(let i=0;i<7;i++){const d=addD(a,i);h+=`<div class="c" style="text-align:left;${d==td?'border-color:var(--ac)':''}"><div class="t">${dlab(d)}${d==td?' · 今天':''}</div>${dayBlock(d)}</div>`}
+ return h}
+function schMonth(){const m=SCH.mo,first=m+'-01',td=todayS(),I=ix();let d=wkStart(first),h='';const y=+m.slice(0,4),mo=+m.slice(5);
+ const last=ld(new Date(y,mo,0));const end=addD(last,6-pd(last).getDay());
+ h=`<div class="row" style="align-items:center;gap:8px"><button class="gh" data-act="smo" data-id="-1">‹</button><button class="gh" style="flex:2" data-act="smo" data-id="0">${y} 年 ${mo} 月</button><button class="gh" data-act="smo" data-id="1">›</button></div>`;
+ let g=WDN.map(x=>`<div class="wd">${x}</div>`).join('');
+ for(;d<=end;d=addD(d,1)){const sh=(I.by[d]||[]).filter(s=>isAdm()?(SCH.f=='all'||s.g===SCH.f):selF(s)),c=I.cl[d];let k='';
+  if(c)k+=`<div class="mk x">${esc(c.k)}</div>`;
+  if(SCH.f=='me'&&!isAdm())k+=sh.map(s=>`<div class="mk me ${s.x?'stp':''}" style="--c:${colS(s)}">${hh(s.s)}-${hh(s.e)}</div>`).join('');
+  else{k+=sh.slice(0,3).map(s=>`<div class="mk ${mineS(s)?'me':''} ${s.x?'stp':''}" style="--c:${colS(s)}">${esc(s.n)}</div>`).join('');if(sh.length>3)k+=`<div class="mk" style="--c:#666">+${sh.length-3}</div>`}
+  g+=`<div class="mc ${d.slice(0,7)!=m?'ot':''} ${d==td?'td':''} ${d==SCH.sel?'sl':''}" data-act="sday" data-id="${d}"><div class="dn">${+d.slice(8)}</div>${k}</div>`}
+ h+=`<div class="c" style="padding:8px 6px"><div class="mg">${g}</div></div>`;
+ const sd=SCH.sel&&SCH.sel.slice(0,7)==m?SCH.sel:null;
+ if(sd)h+=`<div class="c" style="text-align:left"><div class="t">${dlab(sd)}</div>${dayBlock(sd)}</div>`;
+ return h}
+// ===== 換班／代班／請假 =====
+const RQACT=['待對方同意','開放中','待核准'];
+let REQ={items:null,todo:0},RQF=null,CAL={url:'',msg:''},ATT={r:'today',data:null,busy:false,all:false,err:''};
+const myToday=()=>{const td=todayS();return(SCH.d&&SCH.d.shifts||[]).filter(s=>mineS(s)&&s.d==td&&!s.x)};
+const rqFor=(d,k)=>(REQ.items||[]).find(q=>S.user&&q.aid===S.user.id&&q.d===d&&q.k==k&&RQACT.includes(q.st));
+const rqBtn=(d,r)=>{if(!S.user||isAdm()||d<todayS()||!r.a.some(s=>mineS(s)&&!s.x))return'';const q=rqFor(d,r.k);return `<button class="mini gh" data-act="rq" data-id="${d}|${r.k}">${q?esc(q.st):'調整'}</button>`};
+function reqCard(){if(!REQ.todo)return'';return `<div class="c" style="text-align:left;cursor:pointer;border-color:var(--dec)" data-act="gorq"><div class="t">待處理</div><div style="font-weight:700">${isAdm()?'有 '+REQ.todo+' 筆換班／請假申請等你核准':'有 '+REQ.todo+' 筆換班／代班申請需要你處理'} ›</div></div>`}
+function todayHint(){if(!SCH.d||isAdm())return'';const L=myToday().sort((a,b)=>a.s<b.s?-1:1);if(!L.length)return'<p class="sm" style="text-align:center;margin:0">今天沒有排你的班</p>';return `<p class="sm" style="text-align:center;margin:0">今天排定：${L.map(s=>s.s+'–'+s.e).join('、')}</p>`}
+function rqForm(){if(!RQF)return'';const f=RQF,me=S.user,td=todayS(),ms=(SCH.d.shifts||[]).find(s=>s.d==f.d&&s.k==f.k&&mineS(s));if(!ms){RQF=null;return''}
+ const sl=slotOf(ms.p,ms.k)||{name:'班'},ppl=[...new Map((SCH.d.shifts||[]).filter(s=>s.i&&s.i!==me.id).map(s=>[s.i,{i:s.i,n:s.n,g:s.g}])).values()].sort((a,b)=>a.n.localeCompare(b.n,'zh-Hant'));
+ const popt=(sel,first)=>`<option value="">${first}</option>`+ppl.map(p=>`<option value="${esc(p.i)}" ${sel==p.i?'selected':''}>${esc(p.n)}（${esc(p.g||'—')}）</option>`).join('');
+ let h=`<div class="c" style="text-align:left;border-color:var(--ac)"><div class="t">申請調整</div><div style="font-weight:700;margin-bottom:8px">${dlab(f.d)} ${esc(sl.name)} ${ms.s}–${ms.e}</div><div class="chips" style="margin-bottom:6px">${['請假','代班','換班'].map(t=>`<button class="chip ${f.type==t?'on':''}" data-act="rqt" data-id="${t}">${t}</button>`).join('')}</div>`;
+ if(f.type=='代班')h+=`<label>找誰代班</label><select onchange="RQF.target=this.value">${popt(f.target,'開放給同組同仁（先接先得）')}</select>`;
+ if(f.type=='換班'){h+=`<label>跟誰換</label><select onchange="RQF.target=this.value;RQF.d2='';RQF.k2='';render()">${popt(f.target,'請選擇')}</select>`;
+  if(f.target){const o=(SCH.d.shifts||[]).filter(s=>s.i===f.target&&!s.x&&s.d>=td&&s.d<=addD(td,56)&&!(s.d==f.d&&s.k==f.k)).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.s<b.s?-1:1);
+   h+=`<label>對方的哪一班</label><select onchange="const v=this.value.split('|');RQF.d2=v[0]||'';RQF.k2=v[1]||''"><option value="">請選擇</option>${o.map(s=>`<option value="${s.d}|${s.k}" ${f.d2==s.d&&f.k2==s.k?'selected':''}>${dlab(s.d)} ${esc((slotOf(s.p,s.k)||{}).name||'')} ${s.s}–${s.e}</option>`).join('')}</select>`}}
+ return h+`<label>理由（選填）</label><input maxlength="60" value="${esc(f.why)}" oninput="RQF.why=this.value" placeholder="例如：考試、看診"><div class="sm" style="margin:6px 0 10px">${f.type=='請假'?'送出後由管理員核准，核准後會從班表移除。':'對方同意後，再由管理員核准，才會更新班表。'}</div><div class="row" style="gap:8px"><button class="gh" onclick="RQF=null;render()">取消</button><button class="pri" style="font-size:15px;padding:10px" onclick="rqSend()">送出</button></div></div>`}
+async function rqSend(){const f=RQF;if(!f||!guard())return;if(f.type=='換班'&&(!f.target||!f.d2))return alert('請選擇要交換的對象與班');
+ try{const j=await call({action:'req_new',type:f.type,d:f.d,k:f.k,target:f.target||'',d2:f.d2||'',k2:f.k2===''?undefined:f.k2,why:f.why});
+  if(!j||!j.ok){alert('無法送出：'+((j&&j.err)||'連線失敗'));return}
+  RQF=null;SCH.v='req';await schLoad(true);alert('已送出，'+(j.st=='待核准'?'等待管理員核准':j.st=='開放中'?'已開放給同組同仁':'等待對方同意'))}catch(e){alert('連線失敗')}}
+async function rqAct(id,a){let note='';
+ if(a=='reject'&&isAdm())note=prompt('拒絕原因（可留空）')||'';
+ else if(!confirm_({accept:'確定同意／接下這個班？',decline:'確定拒絕？',cancel:'確定取消這筆申請？',approve:'核准後會直接更新班表，確定？',reject:'確定拒絕？'}[a]||'確定？'))return;
+ if(!guard())return;try{const j=await call({action:'req_act',rid:id,act:a,note});if(!j||!j.ok)alert('無法完成：'+((j&&j.err)||'連線失敗'));await schLoad(true)}catch(e){alert('連線失敗')}}
+function rqCard(q){const me=S.user,adm=isAdm(),act=RQACT.includes(q.st),cls=q.st=='已核准'?'on':act?'w':'';let b='';
+ if(q.st=='待對方同意'&&q.tid===me.id)b+=`<button class="mini gh" data-act="rqa" data-id="${q.id}|accept">同意</button><button class="mini gh" data-act="rqa" data-id="${q.id}|decline">拒絕</button>`;
+ if(q.open)b+=`<button class="mini gh" data-act="rqa" data-id="${q.id}|accept">我來接這個班</button>`;
+ if(adm&&q.st=='待核准')b+=`<button class="mini gh" data-act="rqa" data-id="${q.id}|approve">核准</button><button class="mini gh" data-act="rqa" data-id="${q.id}|reject">拒絕</button>`;
+ if(act&&(q.aid===me.id||adm))b+=`<button class="mini gh" data-act="rqa" data-id="${q.id}|cancel">${q.aid===me.id?'取消申請':'取消'}</button>`;
+ return `<div class="pr" style="cursor:default"><div class="h"><span><b>${esc(q.type)}</b> ${esc(q.an)}${q.tn?' → '+esc(q.tn):q.type=='代班'&&q.st=='開放中'?' → 開放中':''}</span><span class="tag ${cls}">${esc(q.st)}</span></div><div class="sm">${dlab(q.d)} ${esc(q.tx)}${q.type=='換班'?'<br>⇄ '+dlab(q.d2)+' '+esc(q.tx2):''}</div>${q.why?`<div class="sm">理由：${esc(q.why)}</div>`:''}${q.note?`<div class="sm">備註：${esc(q.note)}</div>`:''}<div class="sm" style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px"><span>${esc(q.t0||'')}</span><span style="white-space:nowrap">${b}</span></div></div>`}
+function schReq(){const L=REQ.items;if(!L)return '<div class="c"><p class="sm" style="margin:0">載入中…</p></div>';const me=S.user,adm=isAdm(),A=[],B=[],C=[];
+ L.forEach(q=>{const act=RQACT.includes(q.st);if(adm){if(q.st=='待核准')A.push(q);else if(act)B.push(q);else C.push(q)}else{if((q.st=='待對方同意'&&q.tid===me.id)||q.open)A.push(q);else if((q.aid===me.id||q.tid===me.id)&&act)B.push(q);else C.push(q)}});
+ const sec=(t,a,em)=>`<div class="c" style="text-align:left"><div class="t">${t}</div>${a.length?a.map(rqCard).join(''):`<p class="sm" style="margin:6px 0">${em}</p>`}</div>`;
+ return sec(adm?'待核准':'需要我處理',A,adm?'目前沒有待核准的申請':'目前沒有需要你處理的申請')+sec(adm?'處理中（等待對方同意）':'我的申請（處理中）',B,'沒有處理中的申請')+sec('歷史紀錄',C.slice(0,25),'還沒有紀錄')+(adm?'':`<p class="sm" style="text-align:center">要申請請假、代班或換班：到「我的班」，點該班右邊的「調整」</p>`)}
+// ===== 行事曆 =====
+const calCard=()=>`<div class="c" style="text-align:left"><div class="t">加到手機行事曆</div><div class="row" style="gap:8px"><button class="gh" onclick="calDl()">下載我的班表 (.ics)</button><button class="gh" onclick="calSub()">自動更新的訂閱連結</button></div>${CAL.msg?`<p class="sm" style="margin:8px 0 0">${esc(CAL.msg)}</p>`:''}${CAL.url?`<input readonly id="calu" value="${esc(CAL.url)}" onclick="this.select()" style="margin-top:8px"><div class="row" style="gap:8px;margin-top:8px"><button class="gh" onclick="calCopy()">複製連結</button><button class="gh" onclick="location.href='${esc(CAL.url.replace(/^https?:/,'webcal:'))}'">iPhone 一鍵訂閱</button></div><p class="sm" style="margin:8px 0 0">iPhone：點「iPhone 一鍵訂閱」。Android：Google 日曆 App 不能貼網址，需用電腦開 calendar.google.com →「其他日曆」→「透過網址新增」，更新可能延遲數小時。連結是你專屬的，請勿分享給別人。</p>`:''}</div>`;
+async function calDl(d,k){if(!guard())return;try{const j=await call(d?{action:'ics',d,k:+k}:{action:'ics'});if(j&&j.ok){dl(d?'班表-'+d+'.ics':'我的班表.ics',j.text,'text/calendar');CAL.msg='已下載。用手機打開這個檔案，選「加入行事曆」。之後換班不會自動更新，需要自動更新請改用訂閱連結。';render()}else alert('下載失敗，請稍後再試')}catch(e){alert('連線失敗')}}
+async function calSub(){if(!guard())return;try{const j=await call({action:'cal_url'});if(j&&j.ok){CAL.url=j.url;CAL.msg='';render()}else alert('取得連結失敗')}catch(e){alert('連線失敗')}}
+function calCopy(){const e=document.getElementById('calu');if(!e)return;try{navigator.clipboard.writeText(e.value).then(()=>alert('已複製'),()=>{e.select()})}catch(x){e.select()}}
+// ===== 出勤對照（管理員）=====
+async function attLoad(){const td=todayS(),r=ATT.r,from=r=='yday'?addD(td,-1):r=='week'?addD(td,-6):td,to=r=='yday'?addD(td,-1):td;ATT.busy=true;ATT.err='';if(tab=='sched')render();
+ try{ATT.data=await admCall('attend',{from,to})}catch(e){ATT.err=e.message}ATT.busy=false;if(tab=='sched'&&!busyEl())render()}
+function schAtt(){const a=ATT;if(!a.data&&!a.busy&&!a.err){setTimeout(attLoad,0)}
+ const chips=`<div class="c" style="padding:10px 12px"><div class="chips">${[['today','今天'],['yday','昨天'],['week','近 7 天']].map(x=>`<button class="chip ${a.r==x[0]?'on':''}" data-act="atr" data-id="${x[0]}">${x[1]}</button>`).join('')}</div></div>`;
+ if(a.err)return chips+`<div class="c"><p class="sm" style="margin:0">⚠️ ${esc(a.err)}</p></div>`;if(!a.data)return chips+'<div class="c"><p class="sm" style="margin:0">計算中…</p></div>';
+ const d=a.data,c=d.counts,rows=d.rows.filter(x=>a.all||x.bad).map(x=>`<div class="pr" style="cursor:default"><div class="h"><span><b>${esc(x.n)}</b>${gtag(x.g)}</span><span class="tag ${x.bad?'bad':x.st=='正常'||x.st=='上班中'?'on':''}">${esc(x.st)}</span></div><div class="sm">${dlab(x.d)}${x.sched?'　排定 '+x.sched:''}${x.logt?'　打卡 '+esc(x.logt):''}</div></div>`).join('');
+ return chips+`<div class="c" style="text-align:left"><div class="t">${d.from==d.to?dlab(d.from):dlab(d.from)+' – '+dlab(d.to)}　<span class="sm">（容許 ${d.tol} 分鐘）</span></div><div class="row" style="gap:0;text-align:center;margin:8px 0"><div style="flex:1"><div class="big" style="font-size:24px">${c.ok}/${c.shifts}</div><div class="sm">正常</div></div><div style="flex:1"><div class="big" style="font-size:24px">${c.late+c.early}</div><div class="sm">遲到／早退</div></div><div style="flex:1"><div class="big" style="font-size:24px">${c.absent}</div><div class="sm">缺勤</div></div><div style="flex:1"><div class="big" style="font-size:24px">${c.extra}</div><div class="sm">排班外</div></div></div>
+ <label class="chk" style="display:flex;gap:8px;align-items:center;margin:0 0 6px"><input type="checkbox" style="width:auto;margin:0" ${a.all?'checked':''} onchange="ATT.all=this.checked;render()">連正常的也顯示</label>${rows||'<p class="sm" style="margin:6px 0">沒有需要注意的項目 🎉</p>'}</div>`}
+Object.assign(ACT,{
+ sv:v=>{SCH.v=v;SCH.ed=null;render();if(v=='att')attLoad()},
+ rq:v=>{const p=v.split('|'),q=rqFor(p[0],+p[1]);if(q){SCH.v='req';render();return}RQF={d:p[0],k:+p[1],type:'請假',target:'',d2:'',k2:'',why:''};render();const e=document.getElementById('v');if(e)e.scrollTop=0},
+ rqt:t=>{if(RQF){RQF.type=t;RQF.target='';RQF.d2='';RQF.k2='';render()}},rqa:v=>{const p=v.split('|');rqAct(p[0],p[1])},ical:v=>{const p=v.split('|');calDl(p[0],p[1])},gorq:()=>{SCH.v='req';go('sched')},atr:r=>{ATT.r=r;ATT.data=null;attLoad()},sf:f=>{SCH.f=f;render()},
+ swk:n=>{SCH.wk=+n?addD(SCH.wk,+n):wkStart(todayS());SCH.ed=null;render()},
+ smo:n=>{const a=SCH.mo.split('-'),d=+n?new Date(+a[0],+a[1]-1+(+n),1):new Date();SCH.mo=ld(d).slice(0,7);SCH.sel=+n?null:todayS();SCH.ed=null;render()},
+ sday:d=>{SCH.sel=d;SCH.ed=null;render()},gosch:()=>go('sched'),
+ sed:v=>{const p=v.split('|'),r=((SCH.d.raw||[]).find(x=>x.d==p[0]&&x.k==+p[1])||{}).t||'';SCH.ed={d:p[0],k:+p[1],text:r};render()},
+ sadd:n=>{const e=document.getElementById('sedt');if(!e)return;const t=e.value.trim();e.value=t?(t.endsWith('、')?t:t+'、')+n:n;SCH.ed.text=e.value}
+});
 if(!S.first){S.first=ld(Date.now());save()}
 S.logs=S.logs.filter(l=>l.date>=semMons()[0]+'-01');save();
-loadCfg();
+loadCfg();if(S.user&&!S.user.admin)schLoad(true);
 render();
 syncNow();
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));

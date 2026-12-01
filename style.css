@@ -71,3 +71,15 @@ nav .ci{box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 5px 10px -5px var(--shc
 .tag{font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--mu);margin-left:6px}.tag.on{color:var(--ok);border-color:var(--ok)}.tag.w{color:var(--dec);border-color:var(--dec)}
 .pin{letter-spacing:.5em;text-align:center;font-size:22px}
 .mini{width:auto;padding:5px 10px;font-size:13px;font-weight:500;border-radius:10px;margin:0 0 0 6px}
+/* ===== 班表 ===== */
+.sr{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--line)}.sr:last-child{border-bottom:0}
+.tm{flex:0 0 auto;display:inline-block;font-size:12px;font-weight:600;padding:3px 8px;border-radius:8px;border-left:4px solid var(--c,#888);background:rgba(128,138,170,.18)}
+.nm{flex:1;font-size:15px;line-height:1.6;text-align:left}.nm .me,.me{color:var(--ac);font-weight:700}.stp{text-decoration:line-through;opacity:.55}
+.cl{font-size:12px;color:var(--bad);margin:0 0 6px;text-align:left}
+.mg{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}.mg .wd{font-size:11px;color:var(--mu);text-align:center;padding:2px 0}
+.mc{min-height:72px;border-radius:10px;padding:3px 2px;background:rgba(128,138,170,.12);cursor:pointer;overflow:hidden;text-align:center}.mc.ot{opacity:.35}.mc.sl{outline:2px solid var(--ac)}
+.mc .dn{font-size:12px;font-weight:600;width:20px;height:20px;line-height:20px;margin:0 auto 2px;border-radius:999px}.mc.td .dn{background:var(--ac);color:#04121f}
+.mk{font-size:10px;line-height:1.4;border-radius:4px;padding:0 2px;margin-top:2px;color:#fff;white-space:nowrap;overflow:hidden;background:var(--c,#888)}.mk.me{box-shadow:0 0 0 1.5px #fff inset;font-weight:700}.mk.x{background:var(--bad)}
+/* ===== 申請／出勤 ===== */
+nav button{position:relative}nav button.dot::before{content:'';position:absolute;top:8px;left:calc(50% + 9px);width:9px;height:9px;border-radius:50%;background:var(--bad);box-shadow:0 0 0 2px var(--bg);z-index:2}
+.tag.bad{color:var(--bad);border-color:var(--bad)}
