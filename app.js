@@ -30,7 +30,7 @@ function settings(){
  <details style="margin-top:8px"><summary class="sm" style="cursor:pointer">說明</summary><p class="sm" style="margin:6px 0 0;line-height:1.7">匯出：把紀錄存成檔案，可備份或換手機。<br>匯入：選取本 App 匯出的 .json 或 .csv，確認筆數後選擇方式。<br><b>合併</b>：保留現有資料，只新增沒有的打卡紀錄與尚未設定的月份。<br><b>覆蓋</b>：用檔案內容取代現有的打卡、加保時數與上期累計。</p></details></div>
  ${themeCard()}
  ${S.user?`<div class="c" style="text-align:left"><b>目前身分</b><div class="sm" style="margin:4px 0 10px">${esc(S.user.name)}（${esc(S.user.id)}）· 暱稱：${esc(S.user.nick||'')}<br>組別：${esc(S.user.group||'—')}${S.user.admin?' · <b style="color:var(--bad)">管理員</b>':''}<br>${syncLine()}</div><button class="gh" style="margin-bottom:10px" onclick="syncNow().then(()=>render())">立即同步</button><button class="gh" onclick="if(confirm_('登出後需要重新驗證學號，打卡紀錄不會被刪除。確定登出？')){S.user=null;save();render()}">登出</button></div>`:''}<button class="c" style="text-align:left;color:var(--bad);border-color:var(--bad)" onclick="resetLocal()">清除本機資料並重新從雲端同步<div class="sm" style="margin-top:4px;color:var(--mu)">只清除這支手機的資料，雲端紀錄不會被刪除；資料有問題時用這個。</div></button>
- <div class="foot">於 ${S.first.replace(/-/g,'.')} 首次使用<br>版本：beta.1<hr>開發者：PoYu</div>`}
+ <div class="foot">於 ${S.first.replace(/-/g,'.')} 首次使用<br>版本：beta.2（班表版）<hr>開發者：PoYu</div>`}
 function dl(name,text,type){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove()}catch(e){alert('匯出失敗，請用手機瀏覽器或已安裝的 App 開啟')}}
 function exportJSON(){dl('上班時數備份_'+ld(Date.now())+'.json',JSON.stringify({app:'work-hours',v:1,exported:new Date().toISOString(),data:{carry:S.carry,declared:S.declared,logs:S.logs}},null,1),'application/json')}
 function exportCSV(){const rows=[['學號','日期','上班','下班','完成時數']];S.logs.slice().sort((a,b)=>a.date<b.date?-1:1).forEach(l=>rows.push([S.user?S.user.id:'',l.date,l.start||'',l.end||'',l.hours]));rows.push([],['月份','加保時數'],['上期累計',S.carry]);Object.keys(S.declared).sort().forEach(m=>rows.push([m,S.declared[m]]));
@@ -406,7 +406,7 @@ function admTasks(){const t=ADM.tk,o=ADM.ov;if(!t||!o)return admLoading();
  <label>任務內容</label><input id="tt" maxlength="120"><label>到期日（選填）</label>${dayIn('td','')}<button class="pri" style="font-size:16px;padding:13px" onclick="admAddTask()">指派</button></div>`}
 function admAddTask(){const g=i=>document.getElementById(i).value.trim();if(!g('tt'))return alert('請輸入任務內容');admRun('task_add',{target:g('tp'),t:g('tt'),due:g('td')})}
 
-function admSettings(){return `${themeCard()}<div class="c" style="text-align:left"><b>目前身分</b><div class="sm" style="margin:4px 0 10px">${esc(S.user.name)}（${esc(S.user.id)}）· 暱稱：${esc(S.user.nick||'')}<br>組別：${esc(S.user.group||'—')} · <b style="color:var(--bad)">管理員</b></div><button class="gh" style="margin-bottom:10px" onclick="admLoad('home')">重新整理資料</button><button class="gh" onclick="if(confirm_('確定登出？')){S.user=null;save();render()}">登出</button></div><div class="foot">版本：beta.1<hr>開發者：PoYu</div>`}
+function admSettings(){return `${themeCard()}<div class="c" style="text-align:left"><b>目前身分</b><div class="sm" style="margin:4px 0 10px">${esc(S.user.name)}（${esc(S.user.id)}）· 暱稱：${esc(S.user.nick||'')}<br>組別：${esc(S.user.group||'—')} · <b style="color:var(--bad)">管理員</b></div><button class="gh" style="margin-bottom:10px" onclick="admLoad('home')">重新整理資料</button><button class="gh" onclick="if(confirm_('確定登出？')){S.user=null;save();render()}">登出</button></div><div class="foot">版本：beta.2（班表版）<hr>開發者：PoYu</div>`}
 
 Object.assign(ACT,{
  aat:v=>{ADM.at=v;render()},
