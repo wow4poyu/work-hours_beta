@@ -1,6 +1,6 @@
 {
-  "name": "上班時數 Ultra",
-  "short_name": "上班時數",
+  "name": "打卡",
+  "short_name": "打卡",
   "description": "工讀生上班打卡、排班與時數管理系統",
   "start_url": "./",
   "scope": "./",
